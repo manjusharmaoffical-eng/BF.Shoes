@@ -96,10 +96,10 @@ if [[ "$download_sha" != "$local_sha" ]]; then
 fi
 pg_restore --list "$download_file" >/dev/null
 
-printf '%s\\n' 'R2 backup upload/download verification passed.'
-printf 'Bucket: %s\\n' "$R2_BUCKET"
-printf 'Object: %s\\n' "$object_key"
-printf 'Bytes: %s\\n' "$local_size"
-printf 'SHA-256: %s\\n' "$local_sha"
-printf 'Archive catalog check: PASS (pg_restore --list)\\n'
-printf 'Local backup retained: %s\\n' "$local_file"
+echo "R2 backup upload/download verification passed."
+echo "Bucket: $R2_BUCKET"
+echo "Object: $object_key"
+echo "Bytes: $local_size"
+echo "SHA-256: $local_sha"
+echo "Archive catalog check: PASS (pg_restore --list)"
+echo "Local backup retained: $local_file"
