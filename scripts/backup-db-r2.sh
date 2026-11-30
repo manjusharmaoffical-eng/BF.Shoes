@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 # Create a private local PostgreSQL dump, upload it to Cloudflare R2, then
 # download it again and verify its byte count, SHA-256 and pg_restore catalog.
+# This verifies the archive transfer, not a database restore.
 # Credentials are read only from the process environment and never put in argv.
 
 : "${DATABASE_URL:?Set DATABASE_URL in the process environment (do not paste it into chat).}"
@@ -27,7 +28,7 @@ if [[ -n "$R2_PREFIX" && ! "$R2_PREFIX" =~ ^[A-Za-z0-9][A-Za-z0-9/_-]*$ ]]; then
   exit 1
 fi
 
-command -v aws >/dev/null 2>&1 || { echo "AWS CLI v2 is required for the R2 S3-compatible API" >&2; exit 1; }
+command -v aws >/dev/null 2>&1 || { echo "AWS CLI is required for the R2 S3-compatible API" >&2; exit 1; }
 command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required to verify the downloaded backup" >&2; exit 1; }
 command -v pg_restore >/dev/null 2>&1 || { echo "pg_restore is required to verify the downloaded archive" >&2; exit 1; }
 
@@ -40,6 +41,7 @@ trap 'rm -rf "$run_dir"' EXIT
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 BACKUP_DIR="$run_dir" "$SCRIPT_DIR/backup-db.sh"
+unset DATABASE_URL
 local_dump="$(find "$run_dir" -maxdepth 1 -type f -name 'bf-shoes-*.dump' -print -quit)"
 if [[ -z "$local_dump" || ! -s "$local_dump" ]]; then
   echo "The PostgreSQL backup script did not create a non-empty dump" >&2
@@ -63,7 +65,7 @@ export AWS_EC2_METADATA_DISABLED="true"
 export AWS_PAGER=""
 export AWS_CONFIG_FILE="/dev/null"
 export AWS_SHARED_CREDENTIALS_FILE="/dev/null"
-unset R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY
+unset AWS_SESSION_TOKEN AWS_PROFILE R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY
 
 endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
 run_suffix="${run_dir##*.}"
@@ -76,11 +78,9 @@ fi
 
 local_size="$(wc -c < "$local_file" | tr -d '[:space:]')"
 local_sha="$(sha256sum "$local_file" | awk '{print $1}')"
-aws s3 cp "$local_file" "s3://${R2_BUCKET}/${object_key}" \
-  --endpoint-url "$endpoint" --only-show-errors --no-progress
+aws s3 cp "$local_file" "s3://${R2_BUCKET}/${object_key}" --endpoint-url "$endpoint" --only-show-errors --no-progress
 
-remote_size="$(aws s3api head-object --bucket "$R2_BUCKET" --key "$object_key" \
-  --endpoint-url "$endpoint" --query ContentLength --output text)"
+remote_size="$(aws s3api head-object --bucket "$R2_BUCKET" --key "$object_key" --endpoint-url "$endpoint" --query ContentLength --output text)"
 if [[ ! "$remote_size" =~ ^[0-9]+$ || "$remote_size" != "$local_size" ]]; then
   echo "R2 object size does not match the local backup" >&2
   exit 1
@@ -88,8 +88,7 @@ fi
 
 download_file="$(mktemp "$run_dir/r2-download.XXXXXX")"
 chmod 600 "$download_file"
-aws s3 cp "s3://${R2_BUCKET}/${object_key}" "$download_file" \
-  --endpoint-url "$endpoint" --only-show-errors --no-progress
+aws s3 cp "s3://${R2_BUCKET}/${object_key}" "$download_file" --endpoint-url "$endpoint" --only-show-errors --no-progress
 download_sha="$(sha256sum "$download_file" | awk '{print $1}')"
 if [[ "$download_sha" != "$local_sha" ]]; then
   echo "Downloaded R2 backup SHA-256 does not match the local backup" >&2
@@ -98,7 +97,6 @@ fi
 pg_restore --list "$download_file" >/dev/null
 
 printf 'R2 backup upload/download verification passed.\\n'
-printf 'Bucket: %s\\nObject: %s\\nBytes: %s\\nSHA-256: %s\\n' \
-  "$R2_BUCKET" "$object_key" "$local_size" "$local_sha"
+printf 'Bucket: %s\\nObject: %s\\nBytes: %s\\nSHA-256: %s\\n' "$R2_BUCKET" "$object_key" "$local_size" "$local_sha"
 printf 'Archive catalog check: PASS (pg_restore --list)\\n'
 printf 'Local backup retained: %s\\n' "$local_file"
