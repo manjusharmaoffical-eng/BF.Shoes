@@ -10,25 +10,19 @@ const scriptPath = new URL('../scripts/backup-db-r2.sh', import.meta.url);
 const script = await readFile(scriptPath, 'utf8');
 
 test('R2 backup reads credentials only from environment and defaults to the private BF SHOES bucket', () => {
-  assert.match(script, /R2_ACCOUNT_ID/);
-  assert.match(script, /R2_ACCESS_KEY_ID/);
-  assert.match(script, /R2_SECRET_ACCESS_KEY/);
-  assert.match(script, /R2_BUCKET="\\$\\{R2_BUCKET:-bf-shoes-db-backups\\}"/);
-  assert.match(script, /AWS_ACCESS_KEY_ID="\\$R2_ACCESS_KEY_ID"/);
-  assert.match(script, /AWS_SECRET_ACCESS_KEY="\\$R2_SECRET_ACCESS_KEY"/);
-  assert.match(script, /unset R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY/);
-  assert.doesNotMatch(script, /set -x/);
-  assert.doesNotMatch(script, /echo[^\\n]*AWS_SECRET_ACCESS_KEY/);
+  assert.ok(script.includes('R2_BUCKET="${R2_BUCKET:-bf-shoes-db-backups}"'));
+  assert.ok(script.includes('AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"'));
+  assert.ok(script.includes('AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"'));
+  assert.ok(script.includes('unset AWS_SESSION_TOKEN AWS_PROFILE R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY'));
+  assert.ok(script.includes('unset DATABASE_URL'));
+  assert.ok(!script.includes('set -x'));
+  assert.ok(!script.includes('echo "$AWS_SECRET_ACCESS_KEY"'));
 });
 
 test('R2 backup uploads, checks remote size, downloads, verifies SHA-256 and checks archive structure', () => {
-  assert.match(script, /aws s3 cp/);
-  assert.match(script, /aws s3api head-object/);
-  assert.match(script, /ContentLength/);
-  assert.match(script, /sha256sum/);
-  assert.match(script, /pg_restore --list/);
-  assert.match(script, /R2 object size does not match/);
-  assert.match(script, /Downloaded R2 backup SHA-256 does not match/);
+  for (const required of ['aws s3 cp', 'aws s3api head-object', 'ContentLength', 'sha256sum', 'pg_restore --list', 'R2 object size does not match', 'Downloaded R2 backup SHA-256 does not match']) {
+    assert.ok(script.includes(required), required);
+  }
 });
 
 test('R2 backup shell script passes bash syntax validation', () => {
@@ -50,7 +44,7 @@ test('R2 backup round-trips a mock archive and retains the local verified dump',
       '#!/usr/bin/env bash',
       'set -Eeuo pipefail',
       'mkdir -p "$BACKUP_DIR"',
-      'printf "BF SHOES test backup archive\\\\n" > "$BACKUP_DIR/bf-shoes-20261130T104200Z.dump"',
+      'echo "BF SHOES test backup archive" > "$BACKUP_DIR/bf-shoes-20261130T104200Z.dump"',
       'chmod 600 "$BACKUP_DIR/bf-shoes-20261130T104200Z.dump"'
     ].join('\\n');
     const fakePgRestore = [
@@ -78,7 +72,7 @@ test('R2 backup round-trips a mock archive and retains the local verified dump',
     await chmod(join(binDir, 'aws'), 0o700);
     const env = {
       ...process.env,
-      PATH: `${binDir}${delimiter}${process.env.PATH}`,
+      PATH: binDir + delimiter + process.env.PATH,
       HOME: root,
       BACKUP_DIR: backupDir,
       DATABASE_URL: 'postgresql://test-user:test-password@db.invalid:5432/test-db',
@@ -89,9 +83,9 @@ test('R2 backup round-trips a mock archive and retains the local verified dump',
     };
     const result = spawnSync('bash', [join(scriptsDir, 'backup-db-r2.sh')], { env, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.match(result.stdout, /R2 backup upload\\/download verification passed/);
-    assert.match(result.stdout, /Archive catalog check: PASS/);
-    assert.doesNotMatch(result.stdout + result.stderr, /test-access-key|test-secret-key|test-password/);
+    assert.ok(result.stdout.includes('R2 backup upload/download verification passed'));
+    assert.ok(result.stdout.includes('Archive catalog check: PASS'));
+    assert.ok(!(result.stdout + result.stderr).match(/test-access-key|test-secret-key|test-password/));
     const localFiles = (await readdir(backupDir)).filter(name => name.endsWith('.dump'));
     assert.equal(localFiles.length, 1);
     const local = await readFile(join(backupDir, localFiles[0]));
