@@ -217,7 +217,7 @@
       return `<article class="product-card" data-product="${escapeHtml(product.id)}">
         <div class="product-image"><img src="${escapeHtml(productImage(product))}" alt="${escapeHtml(product.name)}" loading="${index < 3 ? 'eager' : 'lazy'}" decoding="async" /><span class="product-tag">${status}</span><button class="wishlist-toggle ${watched ? 'saved' : ''}" type="button" data-wishlist="${escapeHtml(product.id)}" aria-label="${watched ? 'Remove from wishlist' : 'Add to wishlist'}" aria-pressed="${watched}" title="${watched ? 'Remove from wishlist' : 'Add to wishlist'}"><i class="${watched ? 'fa-solid' : 'fa-regular'} fa-heart" aria-hidden="true"></i></button></div>
         <div class="product-info"><div><h3>${escapeHtml(product.name)}</h3><p>${escapeHtml(product.brand || 'BF SHOES')} · ${escapeHtml(product.short_description || product.description || 'Everyday sneaker').slice(0, 58)}</p></div><div class="product-price-wrap"><strong class="product-price">${priceReady ? money(product.price_cents, product.currency) : 'Price verification pending'}</strong>${hasDiscount ? `<del class="product-mrp">${money(mrpCents, product.currency)}</del>` : ''}</div></div>
-        <p class="product-view-link">View details &amp; options <span aria-hidden="true">↗</span></p>
+        <button type="button" class="product-view-link" data-product-open="${escapeHtml(product.id)}" aria-haspopup="dialog" aria-controls="product-detail-modal">View details &amp; options <span aria-hidden="true">↗</span></button>
       </article>`;
     }).join('');
   }
@@ -474,6 +474,8 @@
 
   if($('#product-grid')) {
     $('#product-grid').addEventListener('click', event => {
+      const openButton = event.target.closest('[data-product-open]');
+      if (openButton) { openProductDetails(openButton.dataset.productOpen); return; }
       const productCard = event.target.closest('.product-card');
       if (productCard && !event.target.closest('button')) { openProductDetails(productCard.dataset.product); return; }
       const wishlistButton = event.target.closest('[data-wishlist]');

@@ -103,3 +103,11 @@ test("delivery trust strip follows the selected market without inventing UAE cov
   assert.match(app, /updateMarketDeliveryCopy\(\);/);
   assert.match(app, /updateCheckoutMarketForm\(\);\s*loadProducts\(\);\s*loadCheckoutReadiness\(\);/);
 });
+
+
+test("product details are keyboard reachable through a semantic, focus-visible action", () => {
+  assert.match(app, /<button type="button" class="product-view-link" data-product-open="\$\{escapeHtml\(product\.id\)\}" aria-haspopup="dialog" aria-controls="product-detail-modal">/);
+  assert.match(app, /const openButton = event\.target\.closest\('\[data-product-open\]'\);[\s\S]*?openProductDetails\(openButton\.dataset\.productOpen\)/);
+  assert.match(css, /\.product-view-link\s*\{[^}]*display:inline-flex[^}]*border:0[^}]*background:transparent[^}]*cursor:pointer/);
+  assert.match(css, /\.product-view-link:focus-visible/);
+});
