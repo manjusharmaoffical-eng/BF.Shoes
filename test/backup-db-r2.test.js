@@ -46,12 +46,12 @@ test('R2 backup round-trips a mock archive and retains the local verified dump',
       'mkdir -p "$BACKUP_DIR"',
       'echo "BF SHOES test backup archive" > "$BACKUP_DIR/bf-shoes-20261130T104200Z.dump"',
       'chmod 600 "$BACKUP_DIR/bf-shoes-20261130T104200Z.dump"'
-    ].join('\\n');
+    ].join(String.fromCharCode(10));
     const fakePgRestore = [
       '#!/usr/bin/env bash',
       'set -Eeuo pipefail',
       '[[ "$1" == "--list" && -s "$2" ]]'
-    ].join('\\n');
+    ].join(String.fromCharCode(10));
     const fakeAws = [
       '#!/usr/bin/env bash',
       'set -Eeuo pipefail',
@@ -62,7 +62,7 @@ test('R2 backup round-trips a mock archive and retains the local verified dump',
       'else',
       '  echo "unexpected aws invocation" >&2; exit 2',
       'fi'
-    ].join('\\n');
+    ].join(String.fromCharCode(10));
     await writeFile(join(scriptsDir, 'backup-db.sh'), fakeBackup);
     await writeFile(join(binDir, 'pg_restore'), fakePgRestore);
     await writeFile(join(binDir, 'aws'), fakeAws);
