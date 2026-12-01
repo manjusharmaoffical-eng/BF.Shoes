@@ -95,3 +95,10 @@ test('R2 backup round-trips a mock archive and retains the local verified dump',
     await rm(root, { recursive: true, force: true });
   }
 });
+
+
+test('R2 credentials are removed before pg_restore inspects the downloaded archive', () => {
+  const unsetCredentials = script.indexOf('unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_PROFILE');
+  const inspectArchive = script.indexOf('pg_restore --list "$download_file"');
+  assert.ok(unsetCredentials >= 0 && inspectArchive > unsetCredentials);
+});
