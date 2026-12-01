@@ -94,6 +94,9 @@ if [[ "$download_sha" != "$local_sha" ]]; then
   echo "Downloaded R2 backup SHA-256 does not match the local backup" >&2
   exit 1
 fi
+
+# Do not pass R2 credentials into pg_restore or any later child process.
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_PROFILE
 pg_restore --list "$download_file" >/dev/null
 
 echo "R2 backup upload/download verification passed."
