@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
+import { getAllowedOrigins } from "./cors-origins.js";
 import rateLimit from "express-rate-limit";
 import { pool } from "./db.js";
 import { router } from "./routes.js";
@@ -45,13 +46,9 @@ app.use(helmet({
     }
   }
 }));
-const configuredOrigins = (process.env.ADMIN_ORIGIN || "").split(",").map(s => s.trim()).filter(Boolean);
-// Vercel assigns a unique hostname to each preview deployment. Add only this
-// deployment's exact Vercel and branch hostnames; never allow a broad *.vercel.app wildcard.
-const vercelOrigins = [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL]
-  .filter(Boolean)
-  .map(value => /^https?:\/\//i.test(value) ? new URL(value).origin : `https://${value}`);
-const allowedOrigins = new Set([...configuredOrigins, ...vercelOrigins]);
+// Include exact configured origins and Vercel deployment origins. The stable
+// project production URL is added only in production, never to preview allowlists.
+const allowedOrigins = getAllowedOrigins(process.env);
 app.use(cors({
   origin(origin, callback) {
     if (!origin || allowedOrigins.has(origin)) return callback(null, true);
